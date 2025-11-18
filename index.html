@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>El GATO INTELIGENTE</title>
+    <!-- Incluyendo Tailwind CSS para estilos modernos y rápidos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Importaciones de Firebase para autenticación y base de datos (Firestore) -->
+    <script type="module">
+        // Importación de módulos de Firebase.
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, runTransaction, increment } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Exponemos las funciones de Firebase al ámbito global (window)
+        // Esto es crucial para que el script principal pueda acceder a ellas.
+        window.firebase = { 
+            initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, 
+            createUserWithEmailAndPassword, signInWithEmailAndPassword,
+            getFirestore, doc, setDoc, getDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, runTransaction, increment, setLogLevel
+        };
+
+        // Inicia el setup al cargar los módulos
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof window.initApp === 'function') {
+                window.initApp();
+            }
+        });
+    </script>
+    <style>
+        /* Estilos de Neón Ciber-Gato */
+        :root {
+            --color-primary: #00e0ff; /* Cian Neón */
+            --color-secondary: #ff33cc; /* Magenta Neón */
+            --color-bg: #0d1222; /* Azul Medianoche Oscuro */
+            --color-surface: #1a223a; /* Azul Pizarra */
+            --color-shadow: #005f77; /* Sombra Cian */
+            --color-win: #39ff14; /* Verde Neón */
+        }
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: var(--color-bg); 
+            color: white; 
+            background-image: radial-gradient(circle at center, rgba(0, 224, 255, 0.05) 0%, rgba(13, 18, 34, 1) 70%);
+        }
+        
+        /* Efecto de Título Neón */
+        .neon-title {
+            text-shadow: 
+                0 0 7px var(--color-primary), 
+                0 0 10px var(--color-primary), 
+                0 0 21px var(--color-primary), 
+                0 0 42px var(--color-shadow);
+        }
+
+        /* Contenedor Principal con Bordes Luminosos */
+        #app {
+            border: 2px solid var(--color-primary);
+            box-shadow: 0 0 15px var(--color-shadow), 0 0 5px var(--color-primary) inset;
+        }
+
+        /* Botones Principales (Neon Blue) */
+        .btn-primary {
+            background-color: var(--color-primary);
+            color: var(--color-bg);
+            font-weight: bold;
+            text-shadow: 0 0 5px white;
+            transition: all 0.3s ease-in-out;
+            box-shadow: 0 0 10px var(--color-shadow);
+        }
+        .btn-primary:hover {
+            background-color: #33ffff;
+            box-shadow: 0 0 20px #33ffff;
+        }
+
+        /* Botones Secundarios (Neon Magenta) */
+        .btn-secondary {
+            background-color: var(--color-secondary);
+            color: var(--color-bg);
+            font-weight: bold;
+            text-shadow: 0 0 5px white;
+            transition: all 0.3s ease-in-out;
+            box-shadow: 0 0 10px rgba(255, 51, 204, 0.5);
+        }
+        .btn-secondary:hover {
+            background-color: #ff66e0;
+            box-shadow: 0 0 20px #ff66e0;
+        }
+
+        /* Estilos del Tablero */
+        .board-grid {
+            display: grid;
+            grid-template-columns: repeat(var(--grid-size, 3), 1fr);
+            grid-template-rows: repeat(var(--grid-size, 3), 1fr);
+            gap: 0.35rem; /* Menos espacio entre celdas */
+            max-width: 450px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+        }
+        .cell {
+            background-color: var(--color-surface);
+            border-radius: 0.25rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 3.5rem; /* Íconos más grandes */
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+            aspect-ratio: 1/1;
+            border: 1px solid var(--color-surface);
+        }
+        .cell:hover:not(.marked) { 
+            background-color: #2e3a5c; 
+            transform: scale(1.05);
+            border: 1px solid var(--color-primary);
+        }
+        .cell.marked { cursor: default; }
+        
+        /* Marcadores de Jugador */
+        .player1-mark { 
+            color: var(--color-primary); 
+            text-shadow: 0 0 5px var(--color-primary); 
+            animation: glow-p1 1.5s infinite alternate;
+        }
+        .player2-mark { 
+            color: var(--color-secondary); 
+            text-shadow: 0 0 5px var(--color-secondary); 
+            animation: glow-p2 1.5s infinite alternate;
+        }
+
+        /* Animaciones de Brillo (Glow) */
+        @keyframes glow-p1 {
+            from { text-shadow: 0 0 5px var(--color-primary); }
+            to { text-shadow: 0 0 10px var(--color-primary), 0 0 20px var(--color-shadow); }
+        }
+        @keyframes glow-p2 {
+            from { text-shadow: 0 0 5px var(--color-secondary); }
+            to { text-shadow: 0 0 10px var(--color-secondary), 0 0 20px rgba(255, 51, 204, 0.5); }
+        }
+
+        /* Celdas Ganadoras */
+        .winning-cell { 
+            background-color: var(--color-win) !important;
+            box-shadow: 0 0 15px var(--color-win);
+            animation: pulse-win 0.5s infinite alternate;
+            color: var(--color-bg) !important; /* Texto oscuro en fondo neón */
+        }
+        @keyframes pulse-win {
+            from { transform: scale(1.0); opacity: 0.8; }
+            to { transform: scale(1.1); opacity: 1; }
+        }
+        
+        /* Selector de Íconos */
+        .icon-selector > button {
+            transition: all 0.2s;
+            border: 3px solid transparent;
+        }
+        .icon-selector > button.selected {
+            border: 3px solid var(--color-win);
+            box-shadow: 0 0 10px var(--color-win);
+            transform: scale(1.2);
+        }
+        
+        /* Estilos para los selectores de ubicación */
+        .select-location {
+            appearance: none; /* Oculta la flecha nativa */
+        }
+        .select-location:disabled {
+            background-color: #374151; /* bg-gray-600 */
+        }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center justify-center min-h-screen">
+
+    <div id="app" class="w-full max-w-lg p-6 rounded-xl bg-gray-900">
+        <h1 class="text-4xl font-extrabold text-center mb-6 neon-title">EL GATO INTELIGENTE</h1>
+        
+        <!-- Contenedor principal de vistas -->
+        <div id="view-container">
+            <!-- 1. VISTA DE AUTENTICACIÓN (LOGIN/REGISTRO) -->
+            <div id="auth-view" class="space-y-6">
+                <div id="login-form" class="space-y-4 p-5 bg-gray-800 rounded-lg shadow-inner">
+                    <h2 class="text-2xl font-bold text-yellow-400">Acceso al Sistema</h2>
+                    <input type="email" id="login-email" placeholder="Correo Electrónico" class="w-full p-3 rounded bg-gray-700 text-white border-none focus:ring-var(--color-primary) focus:border-var(--color-primary)">
+                    <input type="password" id="login-password" placeholder="Contraseña" class="w-full p-3 rounded bg-gray-700 text-white border-none focus:ring-var(--color-primary) focus:border-var(--color-primary)">
+                    <button onclick="loginUser()" class="w-full p-3 btn-primary">
+                        INGRESAR
+                    </button>
+                    <p id="login-error" class="text-red-400 text-center text-sm hidden">Error de inicio de sesión.</p>
+                </div>
+                
+                <p class="text-center text-gray-400">¿Nuevo por aquí? 
+                    <button onclick="showRegister()" class="text-var(--color-secondary) hover:underline font-semibold">Regístrate ahora</button>
+                </p>
+
+                <div id="register-form" class="hidden space-y-4 p-5 bg-gray-800 rounded-lg shadow-inner">
+                    <h2 class="text-2xl font-bold text-var(--color-secondary)">Registro de Usuario</h2>
+                    <input type="email" id="reg-email" placeholder="Correo Electrónico (Único)" class="w-full p-3 rounded bg-gray-700 text-white border-none">
+                    <!-- APLICANDO DEBOUNCING: Llama a la nueva función que retrasa la verificación -->
+                    <input type="text" id="reg-username" placeholder="Nombre de Usuario (Único)" class="w-full p-3 rounded bg-gray-700 text-white border-none" oninput="debounceUsernameCheck()">
+                    <p id="reg-username-status" class="text-xs text-right min-h-[1rem]"></p>
+                    <input type="password" id="reg-password" placeholder="Contraseña (Mínimo 6 caracteres)" class="w-full p-3 rounded bg-gray-700 text-white border-none">
+                    
+                    <!-- SELECTORES DE UBICACIÓN DINÁMICA INICIO -->
+                    <div class="relative">
+                        <select id="reg-country" class="w-full p-3 rounded bg-gray-700 text-white border-none select-location">
+                            <option value="" disabled selected>País (Opcional)</option>
+                        </select>
+                    </div>
+                    <div class="relative">
+                        <select id="reg-state" class="w-full p-3 rounded bg-gray-700 text-white border-none select-location cursor-not-allowed bg-gray-600" disabled>
+                            <option value="" disabled selected>Estado / Provincia (Opcional)</option>
+                        </select>
+                    </div>
+                    <div class="relative">
+                        <select id="reg-city" class="w-full p-3 rounded bg-gray-700 text-white border-none select-location cursor-not-allowed bg-gray-600" disabled>
+                            <option value="" disabled selected>Ciudad (Opcional)</option>
+                        </select>
+                    </div>
+                    <!-- SELECTORES DE UBICACIÓN DINÁMICA FIN -->
+
+                    <p class="text-base font-semibold pt-2 text-var(--color-primary)">Elige tu Avatar de Estratega:</p>
+                    <div id="icon-selector" class="flex justify-around icon-selector">
+                        <!-- Iconos inyectados por JS -->
+                    </div>
+                    
+                    <button onclick="registerUser()" id="register-btn" class="w-full p-3 btn-secondary" disabled>
+                        CREAR CUENTA
+                    </button>
+                    <p id="register-error" class="text-red-400 text-center text-sm hidden">Error de registro.</p>
+                </div>
+            </div>
+
+            <!-- 2. VISTA DE PERFIL/LOBBY -->
+            <div id="lobby-view" class="hidden space-y-6">
+                <div class="p-4 bg-gray-800 rounded-xl flex items-center space-x-4 border border-var(--color-secondary)">
+                    <div id="user-icon-display" class="text-5xl neon-title">🧠😸</div>
+                    <div class="flex-grow">
+                        <p class="text-2xl font-bold text-var(--color-primary) truncate" id="profile-username">Usuario</p>
+                        <p class="text-xs text-gray-400">ID Folio: <span id="profile-folio" class="font-mono">0000000000</span></p>
+                        <p class="text-xl font-semibold text-yellow-500 mt-1">
+                            Monedas: <span id="profile-coins" class="text-yellow-300">0</span>
+                            <span class="text-sm text-gray-400">(+1 por victoria / -1 por derrota)</span>
+                        </p>
+                    </div>
+                </div>
+                
+                <button onclick="showCreateGame()" class="w-full p-4 btn-primary text-xl">
+                    INICIAR NUEVA PARTIDA
+                </button>
+
+                <!-- Área de Creación de Juego -->
+                <div id="create-game-area" class="hidden space-y-4 p-5 bg-gray-800 rounded-lg border border-gray-700">
+                    <h3 class="text-2xl font-bold text-var(--color-primary)">Configurar Reto</h3>
+                    <select id="game-mode" class="w-full p-3 rounded bg-gray-700 text-white border-none" onchange="toggleFriendOptions()">
+                        <option value="ai">Vs COMPUTADORA (Modo Entreno)</option>
+                        <option value="online">Vs PARTICIPANTE ONLINE (Próximamente)</option>
+                        <option value="friend">Vs AMIGO (Partida Privada)</option>
+                    </select>
+                    
+                    <select id="grid-size" class="w-full p-3 rounded bg-gray-700 text-white border-none">
+                        <option value="3">Tablero 3x3 (Estrategia Clásica)</option>
+                        <option value="4">Tablero 4x4 (Más Espacio, Mismo Reto)</option>
+                        <option value="5">Tablero 5x5 (Máxima Adaptación)</option>
+                    </select>
+
+                    <div id="friend-mode-options" class="hidden space-y-2 p-3 bg-gray-700 rounded">
+                        <input type="password" id="room-password" placeholder="Contraseña de Sala Privada" class="w-full p-3 rounded bg-gray-600 text-white border-none">
+                        <p class="text-sm text-gray-400">Comparte esta contraseña para que tu amigo acceda.</p>
+                    </div>
+
+                    <button onclick="initiateGame()" class="w-full p-3 btn-secondary">
+                        COMENZAR DESAFÍO
+                    </button>
+                </div>
+
+                <!-- Área de Unión a Partida (Solo visible en Lobby) -->
+                <div id="join-game-area" class="space-y-3 pt-4 border-t border-gray-700">
+                    <h3 class="text-xl font-bold text-var(--color-secondary)">Unirse a Reto Privado</h3>
+                    <input type="text" id="join-username" placeholder="Usuario Creador" class="w-full p-3 rounded bg-gray-700 text-white border-none">
+                    <input type="password" id="join-password" placeholder="Contraseña de Sala" class="w-full p-3 rounded bg-gray-700 text-white border-none">
+                    <button onclick="joinFriendGame()" class="w-full p-3 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-bold transition duration-200">
+                        ACCEDER
+                    </button>
+                    <p id="join-status" class="text-red-400 text-center text-sm min-h-[1rem]"></p>
+                </div>
+                
+                <button onclick="logoutUser()" class="w-full p-2 bg-red-800 hover:bg-red-700 rounded-lg font-bold text-sm text-gray-200">
+                    Cerrar Sesión (Desconectar Cerebro)
+                </button>
+            </div>
+
+            <!-- 3. VISTA DE JUEGO -->
+            <div id="game-view" class="hidden">
+                <p id="game-info-bar" class="text-sm text-gray-400 text-center mb-3">Modo: Vs IA | Tablero: 3x3</p>
+
+                <!-- Área de Estado y Mensajes -->
+                <div id="status-message" class="text-center text-xl font-bold mb-4 min-h-[30px] text-var(--color-win)">
+                    En espera...
+                </div>
+                
+                <!-- Área de Trivia (El centro del reto de inteligencia) -->
+                <div id="trivia-area" class="p-5 bg-gray-800 rounded-xl mb-6 shadow-inner border border-var(--color-primary)">
+                    <h3 class="text-lg font-semibold mb-2 text-center text-var(--color-secondary)" id="player-turn-info"></h3>
+                    <div id="theme-selector" class="mb-4">
+                        <p class="text-base mb-2 text-gray-300">Selecciona un tema (Dificultad <span class="text-yellow-400 font-bold" id="current-difficulty">Fácil</span>):</p>
+                        <div id="theme-buttons" class="flex justify-center flex-wrap gap-2">
+                            <!-- Botones de tema inyectados por JS -->
+                        </div>
+                    </div>
+
+                    <div id="question-panel" class="hidden">
+                        <p class="text-xl font-extrabold mb-4 text-var(--color-primary)" id="question-text"></p>
+                        <div id="options-container" class="space-y-3">
+                            <!-- Opciones inyectadas por JS -->
+                        </div>
+                        <div id="loading-indicator" class="mt-4 text-center hidden">
+                            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-var(--color-primary) mx-auto"></div>
+                            <p class="mt-2 text-var(--color-primary)">Consultando base de datos neural...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Área del Tablero -->
+                <div id="board-container" class="board-grid mb-6">
+                    <!-- Celdas inyectadas por JS -->
+                </div>
+                
+                <!-- Área de Selección de Casilla -->
+                <div id="cell-selection-area" class="hidden mt-6 p-4 bg-green-900 rounded-lg text-center border-2 border-var(--color-win)">
+                    <p class="text-lg font-bold mb-3 text-var(--color-win)">¡ACCESO CONCEDIDO! Elige una casilla para marcar tu territorio.</p>
+                </div>
+
+                <button onclick="goToLobby()" class="w-full p-3 bg-red-900 hover:bg-red-800 rounded-lg font-bold transition duration-200 mt-4 text-gray-300">
+                    FINALIZAR SESIÓN DE JUEGO
+                </button>
+            </div>
+            
+            <div id="global-loading" class="text-center p-4 hidden">
+                <div class="animate-pulse text-2xl text-var(--color-primary) neon-title">Inicializando sistema...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTES Y CONFIGURACIÓN ---
+        const API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=";
+        const apiKey = ""; // Canvas proveerá la key
+        
+        // Temas base para la selección del usuario
+        const THEMES = ['Animales', 'Física', 'Política', 'Historia', 'Deportes', 'Cine'];
+        const DIFFICULTIES = ['Fácil', 'Medio', 'Difícil', 'Avanzado', 'Super Difícil'];
+        // Ícono por defecto cambiado a Gato Cerebro (Estética de IA/Estrategia)
+        const ICON_OPTIONS = ['🧠', '🐱', '♟️', '⚡', '🦉', '🔭', '🔮', '🤖']; 
+        
+        const EMPTY = 0;
+        const PLAYER_1 = 1; // X - Color Cian (Tú)
+        const PLAYER_2 = 2; // O - Color Magenta (Oponente/IA)
+        const WIN_COUNT = 3; // La condición de victoria es 3 en línea, sin importar el tamaño del tablero
+        
+        // --- DATOS DE UBICACIÓN EXTENDIDA (TODOS LOS ESTADOS/PROVINCIAS PRINCIPALES) ---
+        const LOCATIONS = {
+            "México": {
+                "Aguascalientes": ["Aguascalientes"], "Baja California": ["Tijuana", "Mexicali"], 
+                "Baja California Sur": ["La Paz"], "Campeche": ["Campeche"], "Chiapas": ["Tuxtla Gutiérrez"], 
+                "Chihuahua": ["Chihuahua", "Ciudad Juárez"], "Coahuila": ["Saltillo", "Torreón"], 
+                "Colima": ["Colima"], "Ciudad de México": ["Ciudad de México"], "Durango": ["Durango"], 
+                "Guanajuato": ["León", "Guanajuato"], "Guerrero": ["Acapulco", "Chilpancingo"], 
+                "Hidalgo": ["Pachuca"], "Jalisco": ["Guadalajara", "Zapopan"], "México": ["Toluca"], 
+                "Michoacán": ["Morelia"], "Morelos": ["Cuernavaca"], "Nayarit": ["Tepic"], 
+                "Nuevo León": ["Monterrey", "Guadalupe"], "Oaxaca": ["Oaxaca"], "Puebla": ["Puebla"], 
+                "Querétaro": ["Querétaro"], "Quintana Roo": ["Cancún", "Chetumal"], "San Luis Potosí": ["San Luis Potosí"], 
+                "Sinaloa": ["Culiacán"], "Sonora": ["Hermosillo"], "Tabasco": ["Villahermosa"], 
+                "Tamaulipas": ["Tampico", "Ciudad Victoria"], "Tlaxcala": ["Tlaxcala"], "Veracruz": ["Veracruz", "Xalapa"], 
+                "Yucatán": ["Mérida"], "Zacatecas": ["Zacatecas"]
+            },
+            "España": {
+                "Andalucía": ["Sevilla", "Málaga"], "Aragón": ["Zaragoza"], "Asturias": ["Oviedo", "Gijón"], 
+                "Baleares": ["Palma"], "Canarias": ["Santa Cruz de Tenerife", "Las Palmas"], 
+                "Cantabria": ["Santander"], "Castilla-La Mancha": ["Toledo"], "Castilla y León": ["Valladolid", "León"], 
+                "Cataluña": ["Barcelona", "Tarragona"], "Extremadura": ["Badajoz", "Cáceres"], 
+                "Galicia": ["A Coruña", "Vigo"], "La Rioja": ["Logroño"], "Madrid": ["Madrid Ciudad"], 
+                "Murcia": ["Murcia"], "Navarra": ["Pamplona"], "País Vasco": ["Bilbao", "Vitoria"], 
+                "Valencia": ["Valencia", "Alicante"], "Ceuta": ["Ceuta"], "Melilla": ["Melilla"]
+            },
+            "Argentina": {
+                "Buenos Aires": ["CABA", "La Plata"], "Catamarca": ["San Fernando del Valle de Catamarca"], 
+                "Chaco": ["Resistencia"], "Chubut": ["Rawson", "Comodoro Rivadavia"], "Córdoba": ["Córdoba Capital"], 
+                "Corrientes": ["Corrientes"], "Entre Ríos": ["Paraná"], "Formosa": ["Formosa"], 
+                "Jujuy": ["San Salvador de Jujuy"], "La Pampa": ["Santa Rosa"], "La Rioja": ["La Rioja"], 
+                "Mendoza": ["Mendoza Ciudad"], "Misiones": ["Posadas"], "Neuquén": ["Neuquén"], 
+                "Río Negro": ["Viedma"], "Salta": ["Salta"], "San Juan": ["San Juan"], 
+                "San Luis": ["San Luis"], "Santa Cruz": ["Río Gallegos"], "Santa Fe": ["Rosario", "Santa Fe"], 
+                "Santiago del Estero": ["Santiago del Estero"], "Tierra del Fuego": ["Ushuaia", "Río Grande"], 
+                "Tucumán": ["San Miguel de Tucumán"]
+            },
+            "Colombia": {
+                "Amazonas": ["Leticia"], "Antioquia": ["Medellín"], "Arauca": ["Arauca"], "Atlántico": ["Barranquilla"], 
+                "Bolívar": ["Cartagena"], "Boyacá": ["Tunja"], "Caldas": ["Manizales"], "Caquetá": ["Florencia"], 
+                "Casanare": ["Yopal"], "Cauca": ["Popayán"], "Cesar": ["Valledupar"], "Chocó": ["Quibdó"], 
+                "Córdoba": ["Montería"], "Cundinamarca": ["Bogotá", "Soacha"], "Guainía": ["Inírida"], 
+                "Guaviare": ["San José del Guaviare"], "Huila": ["Neiva"], "La Guajira": ["Riohacha"], 
+                "Magdalena": ["Santa Marta"], "Meta": ["Villavicencio"], "Nariño": ["Pasto"], 
+                "Norte de Santander": ["Cúcuta"], "Putumayo": ["Mocoa"], "Quindío": ["Armenia"], 
+                "Risaralda": ["Pereira"], "San Andrés y Providencia": ["San Andrés"], "Santander": ["Bucaramanga"], 
+                "Sucre": ["Sincelejo"], "Tolima": ["Ibagué"], "Valle del Cauca": ["Cali"], 
+                "Vaupés": ["Mitú"], "Vichada": ["Puerto Carreño"]
+            }
+        };
+
+        // --- ESTADO GLOBAL ---
+        let db;
+        let auth;
+        let appId = 'default-app-id'; // Usar un valor por defecto seguro
+        let currentView = 'auth';
+        let currentUser = null; // { userId, username, folio, coins, icon }
+        let unsubscribeMatch = null;
+        
+        // --- OPTIMIZACIÓN DE RENDIMIENTO: DEBOUNCING ---
+        let debounceTimeout = null; // Variable para el temporizador de debouncing
+
+        // --- ESTADO DEL JUEGO ---
+        let board = [];
+        let gridSize = 3;
+        let currentPlayer = PLAYER_1;
+        let gameActive = false;
+        let currentTurn = 0; // Se usa para calcular la dificultad
+        let gameMode = 'ai'; // 'ai', 'online', 'friend'
+        let matchId = null;
+        let isCreator = false; // Solo para partidas online
+        
+        let quizState = {
+            question: null,
+            isAsking: false,
+            isSelectingCell: false 
+        };
+        
+        // --- ELEMENTOS DEL DOM ---
+        const VIEWS = {
+            auth: document.getElementById('auth-view'),
+            lobby: document.getElementById('lobby-view'),
+            game: document.getElementById('game-view')
+        };
+        const authForm = document.getElementById('login-form');
+        const regForm = document.getElementById('register-form');
+        const iconSelector = document.getElementById('icon-selector');
+        const regUsernameStatus = document.getElementById('reg-username-status');
+        const boardContainer = document.getElementById('board-container');
+        const statusMessage = document.getElementById('status-message');
+        const triviaArea = document.getElementById('trivia-area');
+        const themeSelector = document.getElementById('theme-selector');
+        const themeButtonsContainer = document.getElementById('theme-buttons');
+        const questionPanel = document.getElementById('question-panel');
+        const questionText = document.getElementById('question-text');
+        const optionsContainer = document.getElementById('options-container');
+        const currentDifficultyDisplay = document.getElementById('current-difficulty');
+        const playerTurnInfo = document.getElementById('player-turn-info');
+        const cellSelectionArea = document.getElementById('cell-selection-area');
+        const createGameArea = document.getElementById('create-game-area');
+        const friendModeOptions = document.getElementById('friend-mode-options');
+        const gameModeSelect = document.getElementById('game-mode');
+        const joinStatus = document.getElementById('join-status');
+
+        // Nuevos elementos para la ubicación dinámica en el registro
+        const regCountrySelect = document.getElementById('reg-country');
+        const regStateSelect = document.getElementById('reg-state');
+        const regCitySelect = document.getElementById('reg-city');
+
+
+        // --- UTILIDADES DE UI ---
+        function switchView(viewName) {
+            currentView = viewName;
+            Object.values(VIEWS).forEach(v => v.classList.add('hidden'));
+            const viewElement = VIEWS[viewName];
+            if (viewElement) {
+                viewElement.classList.remove('hidden');
+            } else {
+                console.error(`Vista no encontrada: ${viewName}`);
+            }
+        }
+
+        function updateStatus(message) {
+            statusMessage.textContent = message;
+        }
+
+        function getDifficulty() {
+            // Dificultad aumenta cada 3 turnos (rondas)
+            const index = Math.min(Math.floor(currentTurn / 3), DIFFICULTIES.length - 1);
+            return DIFFICULTIES[index];
+        }
+
+        function getPlayerName(player) {
+            if (!currentUser) return `Jugador ${player}`;
+            
+            // Player 1: Tú
+            if (player === PLAYER_1) return `${currentUser.username} (${currentUser.icon} - Cian)`;
+            
+            // Player 2: Oponente/IA
+            if (gameMode === 'ai') return 'CPU/IA (🤖 - Magenta)';
+            if (gameMode === 'online' || gameMode === 'friend') {
+                 // En un juego online, el Jugador 2 sería el oponente
+                 return 'Oponente (🎯 - Magenta)'; // Placeholder
+            }
+            return `Jugador 2 (O - Magenta)`;
+        }
+
+        function showRegister() {
+            authForm.classList.add('hidden');
+            regForm.classList.remove('hidden');
+            document.querySelector('#auth-view > p').innerHTML = '¿Ya tienes cuenta? <button onclick="showLogin()" class="text-var(--color-primary) hover:underline font-semibold">Inicia Sesión</button>';
+        }
+
+        function showLogin() {
+            authForm.classList.remove('hidden');
+            regForm.classList.add('hidden');
+            document.querySelector('#auth-view > p').innerHTML = '¿Nuevo por aquí? <button onclick="showRegister()" class="text-var(--color-secondary) hover:underline font-semibold">Regístrate ahora</button>';
+        }
+        
+        function setupIconSelector() {
+            iconSelector.innerHTML = ''; // Limpiar antes de llenar
+            ICON_OPTIONS.forEach(icon => {
+                const btn = document.createElement('button');
+                btn.textContent = icon;
+                btn.className = 'p-3 rounded-full text-3xl bg-gray-700 hover:bg-gray-600 transition duration-150';
+                btn.onclick = () => selectIcon(icon, btn);
+                iconSelector.appendChild(btn);
+            });
+            // Seleccionar el ícono por defecto (Cerebro)
+            selectIcon(ICON_OPTIONS[0], iconSelector.firstChild);
+        }
+
+        let selectedIcon = ICON_OPTIONS[0];
+        function selectIcon(icon, btn) {
+            iconSelector.querySelectorAll('button').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            selectedIcon = icon;
+        }
+        
+        function toggleFriendOptions() {
+             friendModeOptions.classList.toggle('hidden', gameModeSelect.value !== 'friend');
+        }
+
+        function showCreateGame() {
+            createGameArea.classList.toggle('hidden');
+        }
+        
+        function goToLobby() {
+            if (unsubscribeMatch) {
+                unsubscribeMatch();
+                unsubscribeMatch = null;
+            }
+            // Limpiar estado del juego
+            gameActive = false;
+            matchId = null;
+            isCreator = false;
+            switchView('lobby');
+            updateProfileUI(); // Recargar monedas por si hubo cambio
+        }
+
+        // --- LÓGICA DE UBICACIÓN DINÁMICA ---
+
+        function resetRegSelect(selectElement, defaultText) {
+            selectElement.innerHTML = `<option value="" disabled selected>${defaultText}</option>`;
+            selectElement.disabled = true;
+            selectElement.classList.add('cursor-not-allowed', 'bg-gray-600');
+            selectElement.classList.remove('cursor-pointer', 'bg-gray-700');
+        }
+
+        function enableRegSelect(selectElement) {
+            selectElement.disabled = false;
+            selectElement.classList.remove('cursor-not-allowed', 'bg-gray-600');
+            selectElement.classList.add('cursor-pointer', 'bg-gray-700');
+        }
+
+        function populateRegCountries() {
+            regCountrySelect.innerHTML = `<option value="" disabled selected>País (Opcional)</option>`;
+            Object.keys(LOCATIONS).forEach(country => {
+                const option = document.createElement('option');
+                option.value = country;
+                option.textContent = country;
+                regCountrySelect.appendChild(option);
+            });
+            // Attach listener immediately
+            regCountrySelect.addEventListener('change', populateRegStates);
+        }
+
+        function populateRegStates() {
+            const selectedCountry = regCountrySelect.value;
+            resetRegSelect(regStateSelect, 'Estado / Provincia (Opcional)');
+            resetRegSelect(regCitySelect, 'Ciudad (Opcional)');
+
+            if (selectedCountry && LOCATIONS[selectedCountry]) {
+                const states = LOCATIONS[selectedCountry];
+                Object.keys(states).forEach(state => {
+                    const option = document.createElement('option');
+                    option.value = state;
+                    option.textContent = state;
+                    regStateSelect.appendChild(option);
+                });
+                enableRegSelect(regStateSelect);
+            }
+        }
+        
+        function populateRegCities() {
+            const selectedCountry = regCountrySelect.value;
+            const selectedState = regStateSelect.value;
+            resetRegSelect(regCitySelect, 'Ciudad (Opcional)');
+
+            if (selectedCountry && selectedState && LOCATIONS[selectedCountry] && LOCATIONS[selectedCountry][selectedState]) {
+                const cities = LOCATIONS[selectedCountry][selectedState];
+                cities.forEach(city => {
+                    const option = document.createElement('option');
+                    option.value = city;
+                    option.textContent = city;
+                    regCitySelect.appendChild(option);
+                });
+                enableRegSelect(regCitySelect);
+            }
+        }
+
+        // Attach event listener for the state selection
+        regStateSelect.addEventListener('change', populateRegCities);
+
+        // --- LÓGICA DE FIREBASE ---
+        
+        /**
+         * Función de debouncing para la verificación de nombre de usuario.
+         * Evita llamar a Firestore en cada pulsación de tecla, mejorando el rendimiento.
+         */
+        window.debounceUsernameCheck = function() {
+            clearTimeout(debounceTimeout);
+            
+            const value = document.getElementById('reg-username').value.trim();
+            const statusElement = regUsernameStatus;
+            
+            // 1. Limpiar o deshabilitar si está vacío o muy corto
+            if (!value || value.length < 3) {
+                statusElement.textContent = '';
+                document.getElementById('register-btn').disabled = true;
+                return;
+            }
+
+            // 2. Mostrar "Verificando..." inmediatamente (Feedback rápido al usuario)
+            statusElement.textContent = 'Verificando...';
+            statusElement.className = 'text-gray-400 text-xs text-right min-h-[1rem]';
+            document.getElementById('register-btn').disabled = true;
+
+            // 3. Retrasar la llamada a la base de datos (500ms)
+            debounceTimeout = setTimeout(() => {
+                checkAvailability('username');
+            }, 500); 
+        }
+
+        window.initApp = async function() {
+            try {
+                // Manejo seguro de __app_id y __firebase_config
+                appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'default-app-id';
+                let firebaseConfig = {};
+                
+                // Intentar parsear la configuración si existe
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    try {
+                        firebaseConfig = JSON.parse(__firebase_config);
+                    } catch (e) {
+                        console.error("Error al parsear __firebase_config:", e);
+                        // Dejar firebaseConfig como objeto vacío
+                    }
+                }
+
+                if (Object.keys(firebaseConfig).length === 0) {
+                    throw new Error("Firebase configuration is missing.");
+                }
+
+                const firebaseModule = window.firebase;
+                const app = firebaseModule.initializeApp(firebaseConfig);
+                auth = firebaseModule.getAuth(app);
+                db = firebaseModule.getFirestore(app);
+                firebaseModule.setLogLevel('debug'); // Firestore logging
+
+                // 1. Inicializar la UI de registro (iconos y ubicación)
+                setupIconSelector();
+                populateRegCountries();
+
+                // 2. Manejar la autenticación inicial
+                document.getElementById('global-loading').classList.remove('hidden');
+                
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+                if (initialAuthToken) {
+                    await firebaseModule.signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await firebaseModule.signInAnonymously(auth);
+                }
+                
+                document.getElementById('global-loading').classList.add('hidden');
+
+                // 3. Listener de estado de autenticación (el más importante)
+                firebaseModule.onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        fetchUserData(user.uid);
+                    } else {
+                        // User signed out or anonymous (shouldn't happen with anonymous fallback)
+                        currentUser = null;
+                        switchView('auth');
+                    }
+                });
+
+            } catch (error) {
+                console.error("Error al inicializar la aplicación o Firebase:", error);
+                db = null; // IMPORTANTE: Establecer db a null si la inicialización falla para evitar errores posteriores.
+                // Si la configuración falta o falla, mostramos un error visible
+                document.getElementById('global-loading').innerHTML = `<p class="text-red-500">Error Crítico: No se pudo conectar a Firebase. Revisa la consola y la configuración de Canvas.</p>`;
+                document.getElementById('global-loading').classList.remove('hidden');
+            }
+        };
+
+        async function fetchUserData(userId) {
+            if (!db) { // CLÁUSULA DE PROTECCIÓN
+                console.error("Firestore no está inicializado. No se puede cargar el perfil.");
+                switchView('auth');
+                showRegister();
+                return;
+            }
+            try {
+                // Ruta: /artifacts/{appId}/users/{userId}/profile/data
+                const userDocRef = firebase.doc(db, `artifacts/${appId}/users/${userId}/profile`, 'data');
+                const docSnap = await firebase.getDoc(userDocRef);
+
+                if (docSnap.exists()) {
+                    // Usuario registrado previamente
+                    currentUser = { userId: userId, ...docSnap.data() };
+                    switchView('lobby');
+                    updateProfileUI();
+                } else {
+                    // Usuario nuevo, obligar a registro (aunque esté autenticado anónimamente)
+                    currentUser = { userId: userId };
+                    switchView('auth');
+                    showRegister(); 
+                }
+            } catch (e) {
+                console.error("Error fetching user data:", e);
+                // Forzar vista de registro si hay error
+                switchView('auth');
+                showRegister();
+            }
+        }
+
+        async function registerUser() {
+            const email = document.getElementById('reg-email').value.trim();
+            const username = document.getElementById('reg-username').value.trim();
+            const password = document.getElementById('reg-password').value;
+            const country = regCountrySelect.value || 'N/A';
+            const state = regStateSelect.value || 'N/A';
+            const city = regCitySelect.value || 'N/A';
+            const errorElement = document.getElementById('register-error');
+            errorElement.classList.add('hidden');
+            
+            if (!db) { // CLÁUSULA DE PROTECCIÓN
+                errorElement.textContent = "Error: El sistema de base de datos no está disponible.";
+                errorElement.classList.remove('hidden');
+                return;
+            }
+
+            if (!email || !username || !password || password.length < 6) {
+                errorElement.textContent = "Asegúrate de llenar todos los campos y que la contraseña tenga al menos 6 caracteres.";
+                errorElement.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                // 1. Verificar disponibilidad de nombre de usuario de nuevo antes de crear
+                // Usamos la versión de verificación final (isFinalCheck=true)
+                if (!(await checkAvailability('username', true))) {
+                    errorElement.textContent = "El nombre de usuario ya está en uso.";
+                    errorElement.classList.remove('hidden');
+                    return;
+                }
+                
+                // 2. Crear usuario con correo y contraseña
+                let tempUserCredential;
+                try {
+                    // NOTA: Si el usuario ya estaba anónimamente logueado, esta función lo actualiza
+                    tempUserCredential = await firebase.createUserWithEmailAndPassword(auth, email, password);
+                } catch (e) {
+                    // Si falla, puede ser un error de Firebase (ej. email ya en uso)
+                    console.error("Fallo al crear con email/password:", e.code);
+                    errorElement.textContent = `Error al registrar: ${e.message}`;
+                    errorElement.classList.remove('hidden');
+                    return;
+                }
+                
+                const userId = tempUserCredential.user.uid;
+                
+                // 3. Crear el documento de usuario en Firestore
+                const userData = {
+                    username: username,
+                    icon: selectedIcon,
+                    coins: 10, // Monedas iniciales
+                    country: country, // Nuevo campo
+                    state: state,     // Nuevo campo
+                    city: city,       // Nuevo campo
+                    createdAt: firebase.serverTimestamp(),
+                    lastLogin: firebase.serverTimestamp()
+                };
+
+                // Uso de appId en la ruta privada
+                const userDocRef = firebase.doc(db, `artifacts/${appId}/users/${userId}/profile`, 'data');
+                
+                // Usamos setDoc para crear el perfil
+                await firebase.setDoc(userDocRef, userData);
+                
+                // 4. Crear un documento público para el username (para búsquedas)
+                // Uso de appId en la ruta pública
+                const usernameDocRef = firebase.doc(db, `artifacts/${appId}/public/data/usernames`, username.toLowerCase());
+                await firebase.setDoc(usernameDocRef, { userId: userId, icon: selectedIcon });
+
+
+            } catch (e) {
+                console.error("Error during full registration process:", e);
+                errorElement.textContent = `Error de registro: ${e.message}`;
+                errorElement.classList.remove('hidden');
+            }
+            // onAuthStateChanged se encargará de cambiar la vista a 'lobby' después del registro exitoso
+        }
+        
+        async function loginUser() {
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            const errorElement = document.getElementById('login-error');
+            errorElement.classList.add('hidden');
+
+            try {
+                // No necesita chequeo de 'db' porque solo usa 'auth'
+                await firebase.signInWithEmailAndPassword(auth, email, password);
+                // onAuthStateChanged se encarga de llamar a fetchUserData
+            } catch (e) {
+                console.error("Login error:", e);
+                errorElement.textContent = "Credenciales inválidas o usuario no encontrado.";
+                errorElement.classList.remove('hidden');
+            }
+        }
+        
+        async function logoutUser() {
+            try {
+                // No necesita chequeo de 'db' porque solo usa 'auth'
+                await firebase.getAuth().signOut();
+                // Forzar sign in anónimo para mantener una sesión base
+                await firebase.signInAnonymously(auth);
+                // onAuthStateChanged se encargará de cambiar la vista
+            } catch (e) {
+                console.error("Error during logout:", e);
+            }
+        }
+
+        async function checkAvailability(field, isFinalCheck = false) {
+            let value = '';
+            let statusElement = regUsernameStatus; // Siempre el mismo elemento de estatus
+
+            if (!db) { // CLÁUSULA DE PROTECCIÓN
+                console.error("Firestore no está inicializado. No se puede verificar la disponibilidad.");
+                if (statusElement && !isFinalCheck) {
+                     statusElement.textContent = 'Error de conexión. Intenta de nuevo.';
+                     statusElement.className = 'text-yellow-400 text-xs text-right min-h-[1rem]';
+                }
+                return false;
+            }
+
+            if (field === 'username') {
+                value = document.getElementById('reg-username').value.trim().toLowerCase();
+            } else {
+                return true; // Solo verificamos username aquí
+            }
+            
+            if (!value) {
+                statusElement.textContent = '';
+                document.getElementById('register-btn').disabled = true;
+                return false;
+            }
+
+            // El estado "Verificando" ya fue establecido por debounceUsernameCheck()
+
+            // Uso de appId en la ruta pública
+            const usernameDocRef = firebase.doc(db, `artifacts/${appId}/public/data/usernames`, value);
+            
+            try {
+                const docSnap = await firebase.getDoc(usernameDocRef);
+                const isAvailable = !docSnap.exists();
+                
+                if (statusElement && !isFinalCheck) {
+                    if (isAvailable) {
+                        statusElement.textContent = 'Disponible ✅';
+                        statusElement.className = 'text-green-400 text-xs text-right min-h-[1rem]';
+                        document.getElementById('register-btn').disabled = false;
+                    } else {
+                        statusElement.textContent = 'No disponible ❌';
+                        statusElement.className = 'text-red-400 text-xs text-right min-h-[1rem]';
+                        document.getElementById('register-btn').disabled = true;
+                    }
+                }
+                
+                return isAvailable;
+            } catch (e) {
+                console.error("Error checking username availability:", e);
+                if (statusElement && !isFinalCheck) {
+                     statusElement.textContent = 'Error de conexión. Intenta de nuevo.';
+                     statusElement.className = 'text-yellow-400 text-xs text-right min-h-[1rem]';
+                }
+                // Si hay error de conexión, asumimos NO disponible para prevenir duplicados
+                return false; 
+            }
+        }
+
+        function updateProfileUI() {
+            if (currentUser) {
+                document.getElementById('profile-username').textContent = currentUser.username;
+                document.getElementById('profile-folio').textContent = currentUser.userId.substring(0, 10);
+                document.getElementById('profile-coins').textContent = currentUser.coins || 0;
+                document.getElementById('user-icon-display').textContent = currentUser.icon;
+            }
+        }
+
+        // --- LÓGICA DEL JUEGO (OMITIDA POR BREVEDAD, SIN CAMBIOS AQUÍ) ---
+
+        function initiateGame() {
+            if (gameActive) return;
+
+            gridSize = parseInt(document.getElementById('grid-size').value);
+            gameMode = document.getElementById('game-mode').value;
+            
+            if (gameMode !== 'ai') {
+                updateStatus("Modo 'Online' o 'Amigo' no soportado aún. Iniciando Vs IA.");
+                gameMode = 'ai';
+            }
+            
+            matchId = null;
+            currentTurn = 0;
+            board = Array(gridSize).fill(0).map(() => Array(gridSize).fill(EMPTY));
+            currentPlayer = PLAYER_1;
+            gameActive = true;
+            quizState.isSelectingCell = false;
+
+            document.getElementById('game-info-bar').textContent = `Modo: Vs ${gameMode.toUpperCase()} | Tablero: ${gridSize}x${gridSize}`;
+            
+            renderBoard();
+            setupThemeSelection();
+            
+            cellSelectionArea.classList.add('hidden');
+            questionPanel.classList.add('hidden');
+
+            switchView('game');
+            updateTurn();
+        }
+
+        function renderBoard() {
+            boardContainer.innerHTML = '';
+            boardContainer.style.setProperty('--grid-size', gridSize);
+
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    
+                    if (board[r][c] !== EMPTY) {
+                        cell.classList.add('marked');
+                        cell.textContent = board[r][c] === PLAYER_1 ? currentUser.icon : '🤖';
+                        cell.classList.add(board[r][c] === PLAYER_1 ? 'player1-mark' : 'player2-mark');
+                    } else if (quizState.isSelectingCell) {
+                        cell.addEventListener('click', () => handleCellClick(r, c));
+                    }
+                    boardContainer.appendChild(cell);
+                }
+            }
+        }
+
+        function setupThemeSelection() {
+            themeButtonsContainer.innerHTML = '';
+            THEMES.forEach(theme => {
+                const btn = document.createElement('button');
+                btn.textContent = theme;
+                btn.className = 'p-2 rounded-lg btn-secondary text-sm hover:scale-105';
+                btn.onclick = () => startTrivia(theme);
+                themeButtonsContainer.appendChild(btn);
+            });
+            themeSelector.classList.remove('hidden');
+        }
+
+        function updateTurn() {
+            currentDifficultyDisplay.textContent = getDifficulty();
+            
+            if (!gameActive) {
+                playerTurnInfo.textContent = "Juego terminado.";
+                themeSelector.classList.add('hidden');
+                return;
+            }
+
+            if (currentPlayer === PLAYER_1) {
+                playerTurnInfo.textContent = `Tu turno, ${getPlayerName(PLAYER_1)}! Elige un tema de trivia para ganar el derecho a mover.`;
+                themeSelector.classList.remove('hidden');
+                cellSelectionArea.classList.add('hidden');
+                updateStatus(`Esperando tema: Turno ${currentTurn + 1}`);
+            } else {
+                playerTurnInfo.textContent = `Turno de la ${getPlayerName(PLAYER_2)}. Analizando...`;
+                themeSelector.classList.add('hidden');
+                questionPanel.classList.add('hidden');
+                cellSelectionArea.classList.add('hidden');
+                updateStatus(`Esperando movimiento: Turno ${currentTurn + 1}`);
+                if (gameMode === 'ai') {
+                    setTimeout(aiMove, 1500); 
+                }
+            }
+        }
+        
+        async function startTrivia(theme) {
+            if (quizState.isAsking) return;
+
+            quizState.isAsking = true;
+            themeSelector.classList.add('hidden');
+            questionPanel.classList.remove('hidden');
+            
+            const loadingIndicator = document.getElementById('loading-indicator');
+            loadingIndicator.classList.remove('hidden');
+            questionText.textContent = "Generando pregunta...";
+            optionsContainer.innerHTML = '';
+            
+            const difficulty = getDifficulty();
+            
+            const systemPrompt = `Eres un experto en el tema de ${theme}. Genera una única pregunta de opción múltiple (con 4 opciones) sobre el tema '${theme}' con dificultad '${difficulty}'. La respuesta debe ser en formato JSON estructurado EXACTAMENTE como sigue: [{"question": "...", "options": ["...", "...", "...", "..."], "answer": "Una de las opciones correctas"}].`;
+            const userQuery = `Genera una pregunta sobre ${theme} de dificultad ${difficulty}.`;
+            
+            try {
+                const response = await fetchWithExponentialBackoff(API_URL + apiKey, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: userQuery }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] },
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        "question": { "type": "STRING" },
+                                        "options": { "type": "ARRAY", "items": { "type": "STRING" } },
+                                        "answer": { "type": "STRING" }
+                                    }
+                                }
+                            }
+                        }
+                    })
+                });
+
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    const jsonString = candidate.content.parts[0].text;
+                    const parsedJson = JSON.parse(jsonString);
+                    const trivia = parsedJson[0];
+                    
+                    if (trivia && trivia.question && trivia.options && trivia.answer) {
+                        quizState.question = trivia;
+                        displayQuestion(trivia);
+                    } else {
+                        throw new Error("Formato de respuesta JSON incorrecto.");
+                    }
+                } else {
+                    throw new Error("No se pudo obtener la respuesta del modelo.");
+                }
+
+            } catch (error) {
+                console.error("Error al generar trivia:", error);
+                questionText.textContent = "Error al cargar la pregunta. Por favor, intenta con otro tema.";
+                optionsContainer.innerHTML = '';
+                quizState.isAsking = false;
+                loadingIndicator.classList.add('hidden');
+                // Re-mostrar selector de tema si falla
+                themeSelector.classList.remove('hidden');
+            }
+        }
+        
+        // Función auxiliar para el backoff (omito la implementación completa por brevedad)
+        async function fetchWithExponentialBackoff(url, options) {
+            const MAX_RETRIES = 3;
+            let delay = 1000;
+            
+            for (let i = 0; i < MAX_RETRIES; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status !== 429) {
+                        return response;
+                    }
+                    // Si es 429 (Too Many Requests), retira y reintenta
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // Duplica el retraso
+                } catch (error) {
+                    // Manejar errores de red o temporales sin reintentar un error de configuración
+                    if (error.message.includes("Firebase configuration is missing")) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+            throw new Error("Límite de reintentos alcanzado para la llamada a la API.");
+        }
+
+        function displayQuestion(trivia) {
+            questionText.textContent = trivia.question;
+            optionsContainer.innerHTML = '';
+            
+            // Mezclar opciones
+            const shuffledOptions = trivia.options.sort(() => Math.random() - 0.5);
+
+            shuffledOptions.forEach((optionText, index) => {
+                const button = document.createElement('button');
+                button.textContent = optionText;
+                button.className = 'w-full p-3 rounded-lg bg-gray-700 hover:bg-gray-600 text-left transition duration-150';
+                button.onclick = () => checkAnswer(button, optionText, trivia.answer);
+                optionsContainer.appendChild(button);
+            });
+
+            document.getElementById('loading-indicator').classList.add('hidden');
+        }
+
+        function checkAnswer(selectedButton, selectedOption, correctAnswer) {
+            const isCorrect = selectedOption === correctAnswer;
+            const allButtons = optionsContainer.querySelectorAll('button');
+            
+            // Deshabilitar todos los botones para evitar doble clic
+            allButtons.forEach(btn => btn.disabled = true);
+
+            // Resaltar la respuesta correcta e incorrecta
+            allButtons.forEach(btn => {
+                if (btn.textContent === correctAnswer) {
+                    btn.className = 'w-full p-3 rounded-lg bg-green-700 text-white font-bold text-left transition duration-300';
+                } else if (btn === selectedButton && !isCorrect) {
+                    btn.className = 'w-full p-3 rounded-lg bg-red-700 text-white font-bold text-left transition duration-300';
+                }
+            });
+
+            setTimeout(() => {
+                if (isCorrect) {
+                    updateStatus("¡Respuesta Correcta! Ahora puedes elegir una casilla.");
+                    quizState.isSelectingCell = true;
+                    cellSelectionArea.classList.remove('hidden');
+                    questionPanel.classList.add('hidden');
+                    renderBoard(); // Renderizar para habilitar clicks en celdas
+                } else {
+                    updateStatus("Respuesta Incorrecta. Pierdes tu turno.");
+                    // Cambiar el turno inmediatamente si falla la trivia
+                    nextTurn(false); 
+                }
+                quizState.isAsking = false;
+            }, 2000); // Dar tiempo para ver la retroalimentación
+        }
+        
+        function handleCellClick(r, c) {
+            if (!gameActive || board[r][c] !== EMPTY || !quizState.isSelectingCell || currentPlayer !== PLAYER_1) {
+                return;
+            }
+
+            board[r][c] = currentPlayer;
+            renderBoard(); // Actualiza el tablero con el movimiento del jugador
+            
+            if (checkWin(r, c)) {
+                endGame(currentPlayer);
+            } else if (checkDraw()) {
+                endGame(0); // Empate
+            } else {
+                nextTurn(true);
+            }
+        }
+        
+        function aiMove() {
+            if (!gameActive || currentPlayer !== PLAYER_2) return;
+
+            // Lógica simple de la IA (Minimax simplificado o movimiento aleatorio)
+            let bestMove = findBestMove(board, PLAYER_2, PLAYER_1);
+
+            if (bestMove) {
+                const { row, col } = bestMove;
+                board[row][col] = PLAYER_2;
+                renderBoard();
+
+                if (checkWin(row, col)) {
+                    endGame(PLAYER_2);
+                } else if (checkDraw()) {
+                    endGame(0);
+                } else {
+                    nextTurn(true);
+                }
+            } else {
+                // Esto solo debería ocurrir si hay un empate que no fue detectado antes
+                endGame(0); 
+            }
+        }
+        
+        function findBestMove(currentBoard, player, opponent) {
+            // 1. Verificar si la IA puede ganar inmediatamente
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (currentBoard[r][c] === EMPTY) {
+                        currentBoard[r][c] = player;
+                        if (checkWin(r, c, currentBoard)) {
+                            currentBoard[r][c] = EMPTY; // Deshacer
+                            return { row: r, col: c };
+                        }
+                        currentBoard[r][c] = EMPTY; // Deshacer
+                    }
+                }
+            }
+            
+            // 2. Bloquear al oponente si puede ganar
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (currentBoard[r][c] === EMPTY) {
+                        currentBoard[r][c] = opponent;
+                        if (checkWin(r, c, currentBoard)) {
+                            currentBoard[r][c] = EMPTY; // Deshacer
+                            return { row: r, col: c };
+                        }
+                        currentBoard[r][c] = EMPTY; // Deshacer
+                    }
+                }
+            }
+
+            // 3. Elegir un movimiento aleatorio
+            const emptyCells = [];
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (currentBoard[r][c] === EMPTY) {
+                        emptyCells.push({ row: r, col: c });
+                    }
+                }
+            }
+            if (emptyCells.length > 0) {
+                const randomIndex = Math.floor(Math.random() * emptyCells.length);
+                return emptyCells[randomIndex];
+            }
+            
+            return null; // No hay movimientos disponibles
+        }
+
+        function nextTurn(successfulMove) {
+            quizState.isSelectingCell = false; 
+            cellSelectionArea.classList.add('hidden');
+            questionPanel.classList.add('hidden');
+            
+            if (successfulMove) {
+                currentPlayer = (currentPlayer === PLAYER_1) ? PLAYER_2 : PLAYER_1;
+            }
+            
+            if (currentPlayer === PLAYER_1) {
+                 // Solo incrementa el turno cuando el Jugador 1 comienza la nueva ronda
+                currentTurn++; 
+            }
+
+            updateTurn();
+        }
+
+        function checkWin(lastRow, lastCol, currentBoard = board) {
+            const player = currentBoard[lastRow][lastCol];
+            if (player === EMPTY) return false;
+
+            const N = currentBoard.length;
+            const WIN = WIN_COUNT;
+
+            // Direcciones: horizontal, vertical, diagonal (\), diagonal (/)
+            const directions = [
+                [0, 1], [1, 0], [1, 1], [1, -1]
+            ];
+
+            for (const [dr, dc] of directions) {
+                // Contar en dirección positiva y negativa
+                let count = 1;
+
+                // Contar en dirección positiva
+                for (let i = 1; i < WIN; i++) {
+                    const r = lastRow + dr * i;
+                    const c = lastCol + dc * i;
+                    if (r >= 0 && r < N && c >= 0 && c < N && currentBoard[r][c] === player) {
+                        count++;
+                    } else {
+                        break;
+                    }
+                }
+
+                // Contar en dirección negativa (solo si dr o dc no son 0, para no doble contar en el centro)
+                for (let i = 1; i < WIN; i++) {
+                    const r = lastRow - dr * i;
+                    const c = lastCol - dc * i;
+                    if (r >= 0 && r < N && c >= 0 && c < N && currentBoard[r][c] === player) {
+                        count++;
+                    } else {
+                        break;
+                    }
+                }
+
+                if (count >= WIN) {
+                    // Si encontramos una victoria, la marcamos en el tablero visual (solo si es el tablero real)
+                    if (currentBoard === board) {
+                        markWinningCells(lastRow, lastCol, dr, dc);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function markWinningCells(lastRow, lastCol, dr, dc) {
+            const player = board[lastRow][lastCol];
+            const N = board.length;
+            const WIN = WIN_COUNT;
+            const winningCells = [];
+
+            // Encontrar el inicio de la línea ganadora
+            let startR = lastRow;
+            let startC = lastCol;
+            while (true) {
+                const r = startR - dr;
+                const c = startC - dc;
+                if (r >= 0 && r < N && c >= 0 && c < N && board[r][c] === player) {
+                    startR = r;
+                    startC = c;
+                } else {
+                    break;
+                }
+            }
+
+            // Marcar las celdas ganadoras desde el inicio
+            for (let i = 0; i < WIN; i++) {
+                const r = startR + dr * i;
+                const c = startC + dc * i;
+                const cellElement = document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+                if (cellElement) {
+                    cellElement.classList.add('winning-cell');
+                }
+            }
+        }
+
+
+        function checkDraw() {
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (board[r][c] === EMPTY) {
+                        return false; // Todavía hay movimientos disponibles
+                    }
+                }
+            }
+            return true; // Tablero lleno
+        }
+
+        async function endGame(winner) {
+            gameActive = false;
+            
+            if (winner === PLAYER_1) {
+                updateStatus(`¡VICTORIA! ${getPlayerName(PLAYER_1)} ha demostrado ser el estratega superior.`);
+                await updateCoins(1); // Ganador gana 1 moneda
+            } else if (winner === PLAYER_2) {
+                updateStatus(`¡DERROTA! ${getPlayerName(PLAYER_2)} te ha superado. Analiza y regresa.`);
+                await updateCoins(-1); // Perdedor pierde 1 moneda
+            } else {
+                updateStatus("EMPATE. La batalla mental termina sin vencedor.");
+            }
+            
+            // Re-renderizar para asegurar que se muestre el efecto de victoria si lo hay
+            renderBoard(); 
+        }
+
+        async function updateCoins(amount) {
+            if (!currentUser || gameMode !== 'ai' || !db) return; // CLÁUSULA DE PROTECCIÓN
+            
+            const userId = currentUser.userId;
+            // Uso de appId en la ruta privada
+            const userDocRef = firebase.doc(db, `artifacts/${appId}/users/${userId}/profile`, 'data');
+
+            try {
+                await firebase.updateDoc(userDocRef, {
+                    coins: firebase.increment(amount)
+                });
+                
+                // Actualizar la UI localmente después del éxito
+                currentUser.coins = (currentUser.coins || 0) + amount;
+                updateProfileUI();
+
+            } catch (e) {
+                console.error("Error al actualizar monedas:", e);
+                // NOTA: No mostrar alerta, solo loguear error
+            }
+        }
+    
+        // --- LÓGICA DE JUEGO MULTIJUGADOR (PENDIENTE DE IMPLEMENTAR) ---
+
+        function joinFriendGame() {
+            joinStatus.textContent = "La funcionalidad multijugador (online/amigo) está en desarrollo. ¡Pronto estará disponible!";
+            joinStatus.className = 'text-yellow-400 text-center text-sm min-h-[1rem]';
+        }
+    </script>
+</body>
+</html>
